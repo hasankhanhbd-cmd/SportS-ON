@@ -1,0 +1,6 @@
+{
+  "name": "AliTV Live",
+  "description": "Live sports streaming app for watching football and cricket matches with multi-server HLS, DASH, and web streams.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

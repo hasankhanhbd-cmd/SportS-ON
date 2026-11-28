@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">AliTV Live</string>
+    <string name="brand_domain">AliTV Live Sports</string>
+    <string name="search_hint">Search matches, teams, leagues...</string>
+    <string name="filter_all">All</string>
+    <string name="filter_live">Live</string>
+    <string name="filter_football">Football</string>
+    <string name="filter_cricket">Cricket</string>
+    <string name="status_live">LIVE</string>
+    <string name="status_live_now">LIVE NOW</string>
+    <string name="status_upcoming">Upcoming</string>
+    <string name="status_ended">ENDED</string>
+    <string name="match_ended_banner">Match Ended</string>
+    <string name="select_server">Select Server</string>
+    <string name="match_preview">Match Preview</string>
+    <string name="offline_banner">You are offline. Showing cached matches.</string>
+    <string name="no_matches">No matches available right now.</string>
+    <string name="no_streams">No active stream servers found for this match yet.</string>
+    <string name="stream_error_title">Stream Unavailable</string>
+    <string name="retry">Retry</string>
+    <string name="try_next_server">Next Server</string>
+    <string name="official_links">Official Links</string>
+    <string name="share_match">Share Match</string>
+    <string name="cd_search">Search matches</string>
+    <string name="cd_refresh">Refresh matches</string>
+    <string name="cd_theme">Toggle dark or light theme</string>
+    <string name="cd_links">Open official links</string>
+    <string name="cd_play_pause">Play or pause stream</string>
+    <string name="cd_mute">Mute or unmute audio</string>
+    <string name="cd_fullscreen">Toggle fullscreen</string>
+    <string name="cd_aspect">Toggle aspect ratio</string>
+    <string name="cd_quality">Select video quality</string>
+    <string name="cd_close_player">Close video player</string>
+    <string name="cd_team_crest">Team crest</string>
+</resources>
