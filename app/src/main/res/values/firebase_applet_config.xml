@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-sportson-9c9fd169-009d-480d-8e4c-aa1971ce6eca</string>
+    <string name="recaptcha_site_key" translatable="false">6LctQzguAAAAACm1nASB6RRur28T-e6yrr7_3MDV</string>
+</resources>

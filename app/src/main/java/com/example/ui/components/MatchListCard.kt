@@ -21,13 +21,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -58,6 +63,9 @@ fun MatchListCard(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onAskAi: (() -> Unit)? = null,
 ) {
     val status = match.computeStatus(nowMs)
     val borderColor = when {
@@ -78,11 +86,11 @@ fun MatchListCard(
         shadowElevation = if (isSelected) 6.dp else 2.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Card Header: Status badge + League
+            // Card Header: Status badge + League + AI / Bookmark actions
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -116,18 +124,58 @@ fun MatchListCard(
                     }
                 }
 
-                if (match.league.isNotBlank()) {
-                    Text(
-                        text = match.league,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .weight(1f, fill = false),
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    if (match.league.isNotBlank()) {
+                        Text(
+                            text = match.league,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .weight(1f, fill = false),
+                        )
+                    }
+                    if (onAskAi != null) {
+                        IconButton(
+                            onClick = onAskAi,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("match_ai_button_${match.airtableId.ifBlank { match.id }}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = stringResource(R.string.cd_ai_analyst),
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                    if (onToggleFavorite != null) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("match_favorite_button_${match.airtableId.ifBlank { match.id }}"),
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = stringResource(R.string.cd_toggle_favorite),
+                                tint = if (isFavorite) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
 

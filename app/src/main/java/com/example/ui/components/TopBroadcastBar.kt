@@ -21,7 +21,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreVert
@@ -62,10 +66,13 @@ fun TopBroadcastBar(
     searchQuery: String,
     isRefreshing: Boolean,
     hasAppLinks: Boolean,
+    isSignedIn: Boolean,
     onToggleSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onToggleTheme: () -> Unit,
+    onOpenAiAnalyst: () -> Unit,
+    onOpenAccountSync: () -> Unit,
     onOpenLinks: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -96,7 +103,7 @@ fun TopBroadcastBar(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .height(28.dp)
-                        .widthIn(max = 140.dp)
+                        .widthIn(max = 124.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .testTag("top_bar_logo"),
                 )
@@ -114,33 +121,28 @@ fun TopBroadcastBar(
                     }
 
                     IconButton(
-                        onClick = onRefresh,
-                        enabled = !isRefreshing,
-                        modifier = Modifier.testTag("refresh_button"),
+                        onClick = onOpenAiAnalyst,
+                        modifier = Modifier.testTag("ai_analyst_button"),
                     ) {
-                        if (isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.cd_refresh),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = stringResource(R.string.cd_ai_analyst),
+                            tint = MaterialTheme.colorScheme.secondary,
+                        )
                     }
 
                     IconButton(
-                        onClick = onToggleTheme,
-                        modifier = Modifier.testTag("theme_toggle_button"),
+                        onClick = onOpenAccountSync,
+                        modifier = Modifier.testTag("account_sync_button"),
                     ) {
                         Icon(
-                            imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                            contentDescription = stringResource(R.string.cd_theme),
-                            tint = MaterialTheme.colorScheme.secondary,
+                            imageVector = if (isSignedIn) Icons.Filled.CloudDone else Icons.Filled.AccountCircle,
+                            contentDescription = stringResource(R.string.cd_account_watchlist),
+                            tint = if (isSignedIn) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                         )
                     }
 
@@ -161,18 +163,60 @@ fun TopBroadcastBar(
                             onDismissRequest = { menuExpanded = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_about_app)) },
+                                text = { Text(stringResource(R.string.cd_refresh)) },
+                                leadingIcon = {
+                                    if (isRefreshing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                },
+                                enabled = !isRefreshing,
+                                onClick = {
+                                    menuExpanded = false
+                                    onRefresh()
+                                },
+                                modifier = Modifier.testTag("refresh_button"),
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (isDarkTheme) R.string.menu_theme_light else R.string.menu_theme_dark
+                                        )
+                                    )
+                                },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Outlined.Info,
+                                        imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                                         contentDescription = null,
                                     )
                                 },
                                 onClick = {
                                     menuExpanded = false
-                                    onOpenAbout()
+                                    onToggleTheme()
                                 },
-                                modifier = Modifier.testTag("menu_about_app"),
+                                modifier = Modifier.testTag("theme_toggle_button"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.cloud_watchlist_title)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Bookmark,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenAccountSync()
+                                },
+                                modifier = Modifier.testTag("menu_cloud_watchlist"),
                             )
                             if (hasAppLinks) {
                                 DropdownMenuItem(
@@ -190,6 +234,20 @@ fun TopBroadcastBar(
                                     modifier = Modifier.testTag("official_links_button"),
                                 )
                             }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_about_app)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenAbout()
+                                },
+                                modifier = Modifier.testTag("menu_about_app"),
+                            )
                         }
                     }
                 }

@@ -48,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,14 +62,22 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.R
+import com.example.data.model.FavoriteMatch
+import com.example.data.model.FirestoreUiState
 import com.example.data.model.SportsMatch
+import com.example.data.model.toFavoriteMatchKey
+import com.example.ui.MatchAiViewModel
 import com.example.ui.SportsUiState
 import com.example.ui.SportsViewModel
 import com.example.ui.components.AboutAppDialog
+import com.example.ui.components.AccountSyncBottomSheet
 import com.example.ui.components.AppLinksBottomSheet
 import com.example.ui.components.FilterChipsRow
+import com.example.ui.components.MatchAiBottomSheet
 import com.example.ui.components.MatchListCard
 import com.example.ui.components.NoticeTickerBar
 import com.example.ui.components.QualitySelectionDialog
@@ -76,6 +85,7 @@ import com.example.ui.components.ServerSelectorSection
 import com.example.ui.components.TopBroadcastBar
 import com.example.ui.components.VideoPlayerSurface
 import com.example.ui.theme.LiveCrimson
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
 
 @Composable
@@ -83,12 +93,34 @@ fun LiveSportsScreen(
     uiState: SportsUiState,
     viewModel: SportsViewModel,
     exoPlayer: ExoPlayer,
+    currentUser: FirebaseUser?,
+    favoritesState: FirestoreUiState<List<FavoriteMatch>>,
+    watchlistActionError: String?,
+    onAuthSuccess: () -> Unit,
+    onToggleFavorite: (SportsMatch) -> Unit,
+    onUpdateFavoriteNote: (matchKey: String, note: String) -> Unit,
+    onRemoveFavorite: (matchKey: String) -> Unit,
+    onClearWatchlistError: () -> Unit,
+    onCategorySynced: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val matchAiViewModel: MatchAiViewModel = viewModel()
+    val aiUiState by matchAiViewModel.uiState.collectAsStateWithLifecycle()
+
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
+    var showAiSheet by rememberSaveable { mutableStateOf(false) }
+    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var aiTargetMatch by remember { mutableStateOf<SportsMatch?>(null) }
+
+    val favoriteKeys = remember(favoritesState) {
+        when (favoritesState) {
+            is FirestoreUiState.Success -> favoritesState.data.mapTo(HashSet()) { it.matchKey }
+            else -> emptySet()
+        }
+    }
 
     // Fullscreen orientation & immersive system bars management
     LaunchedEffect(uiState.isFullscreen) {
@@ -153,6 +185,20 @@ fun LiveSportsScreen(
         }
     }
 
+    val handleAskAiForMatch: (SportsMatch?) -> Unit = { target ->
+        aiTargetMatch = target
+        matchAiViewModel.reset()
+        showAiSheet = true
+    }
+
+    val handleToggleFavoriteCard: (SportsMatch) -> Unit = { match ->
+        if (currentUser == null) {
+            showAccountSheet = true
+        } else {
+            onToggleFavorite(match)
+        }
+    }
+
     if (uiState.isFullscreen && uiState.selectedMatch != null) {
         Box(
             modifier = Modifier
@@ -192,10 +238,13 @@ fun LiveSportsScreen(
                     searchQuery = uiState.searchQuery,
                     isRefreshing = uiState.isRefreshing,
                     hasAppLinks = uiState.appLinks?.hasAnyLink == true,
+                    isSignedIn = currentUser != null,
                     onToggleSearch = viewModel::toggleSearchVisibility,
                     onSearchQueryChange = viewModel::updateSearchQuery,
                     onRefresh = viewModel::refreshMatches,
                     onToggleTheme = viewModel::toggleTheme,
+                    onOpenAiAnalyst = { handleAskAiForMatch(uiState.selectedMatch) },
+                    onOpenAccountSync = { showAccountSheet = true },
                     onOpenLinks = { viewModel.setShowLinksSheet(true) },
                     onOpenAbout = { showAboutDialog = true },
                 )
@@ -260,13 +309,19 @@ fun LiveSportsScreen(
                             FilterChipsRow(
                                 selectedCategory = uiState.selectedCategory,
                                 liveCount = uiState.liveCount,
-                                onSelectCategory = viewModel::selectCategory,
+                                onSelectCategory = { cat ->
+                                    viewModel.selectCategory(cat)
+                                    if (currentUser != null) onCategorySynced(cat.name)
+                                },
                             )
                             MatchesListContent(
                                 uiState = uiState,
                                 listState = listState,
+                                favoriteKeys = favoriteKeys,
                                 onRefresh = viewModel::refreshMatches,
                                 onSelectMatch = { match -> handleMatchTap(match, false) },
+                                onToggleFavorite = handleToggleFavoriteCard,
+                                onAskAi = { match -> handleAskAiForMatch(match) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -328,14 +383,20 @@ fun LiveSportsScreen(
                         FilterChipsRow(
                             selectedCategory = uiState.selectedCategory,
                             liveCount = uiState.liveCount,
-                            onSelectCategory = viewModel::selectCategory,
+                            onSelectCategory = { cat ->
+                                viewModel.selectCategory(cat)
+                                if (currentUser != null) onCategorySynced(cat.name)
+                            },
                         )
 
                         MatchesListContent(
                             uiState = uiState,
                             listState = listState,
+                            favoriteKeys = favoriteKeys,
                             onRefresh = viewModel::refreshMatches,
                             onSelectMatch = { match -> handleMatchTap(match, true) },
+                            onToggleFavorite = handleToggleFavoriteCard,
+                            onAskAi = { match -> handleAskAiForMatch(match) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -363,6 +424,41 @@ fun LiveSportsScreen(
     if (showAboutDialog) {
         AboutAppDialog(
             onDismiss = { showAboutDialog = false },
+        )
+    }
+
+    if (showAiSheet) {
+        MatchAiBottomSheet(
+            match = aiTargetMatch ?: uiState.selectedMatch,
+            aiUiState = aiUiState,
+            onRunPreset = { prompt, label ->
+                matchAiViewModel.analyzeMatch(
+                    match = aiTargetMatch ?: uiState.selectedMatch,
+                    presetPrompt = prompt,
+                    promptLabel = label,
+                )
+            },
+            onAskQuestion = { question ->
+                matchAiViewModel.askCustomQuestion(
+                    match = aiTargetMatch ?: uiState.selectedMatch,
+                    question = question,
+                )
+            },
+            onReset = matchAiViewModel::reset,
+            onDismiss = { showAiSheet = false },
+        )
+    }
+
+    if (showAccountSheet) {
+        AccountSyncBottomSheet(
+            currentUser = currentUser,
+            favoritesState = favoritesState,
+            actionError = watchlistActionError,
+            onAuthSuccess = onAuthSuccess,
+            onUpdateNote = onUpdateFavoriteNote,
+            onRemoveFavorite = onRemoveFavorite,
+            onClearError = onClearWatchlistError,
+            onDismiss = { showAccountSheet = false },
         )
     }
 }
@@ -402,8 +498,11 @@ private fun OfflineBanner(visible: Boolean) {
 private fun MatchesListContent(
     uiState: SportsUiState,
     listState: androidx.compose.foundation.lazy.LazyListState,
+    favoriteKeys: Set<String>,
     onRefresh: () -> Unit,
     onSelectMatch: (SportsMatch) -> Unit,
+    onToggleFavorite: (SportsMatch) -> Unit,
+    onAskAi: (SportsMatch) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when {
@@ -464,11 +563,15 @@ private fun MatchesListContent(
                     val isSelected = uiState.selectedMatch != null &&
                         uiState.selectedMatch.airtableId == match.airtableId &&
                         uiState.selectedMatch.title == match.title
+                    val isFavorite = favoriteKeys.contains(match.toFavoriteMatchKey())
                     MatchListCard(
                         match = match,
                         nowMs = uiState.nowMs,
                         isSelected = isSelected,
                         onClick = { onSelectMatch(match) },
+                        isFavorite = isFavorite,
+                        onToggleFavorite = { onToggleFavorite(match) },
+                        onAskAi = { onAskAi(match) },
                     )
                 }
             }

@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated SportS ON user profile and category preference.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching request.auth.uid."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name (1 to 80 characters)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google avatar URL (max 500 characters)."
+        },
+        "preferredCategory": {
+          "type": "string",
+          "enum": ["ALL", "LIVE", "FOOTBALL", "CRICKET", "SAVED"],
+          "description": "Last selected sports category filter."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp submitted via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp submitted via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredCategory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FavoriteMatch": {
+      "title": "FavoriteMatch",
+      "description": "User-saved live or upcoming sports match with optional personal reminder/prediction note.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "matchKey": {
+          "type": "string",
+          "description": "Sanitized match document key matching ^[a-zA-Z0-9_-]+$."
+        },
+        "matchTitle": {
+          "type": "string",
+          "description": "Match title (1 to 120 characters)."
+        },
+        "league": {
+          "type": "string",
+          "description": "League or competition name (max 80 characters)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Sports category (max 40 characters)."
+        },
+        "team1Name": {
+          "type": "string",
+          "description": "First team name (max 60 characters)."
+        },
+        "team2Name": {
+          "type": "string",
+          "description": "Second team name (max 60 characters)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional user note or prediction for the match (max 240 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp submitted via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp submitted via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "matchKey",
+        "matchTitle",
+        "league",
+        "category",
+        "team1Name",
+        "team2Name",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and sync settings scoped strictly to owner UID."
+    },
+    "/users/{userId}/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/FavoriteMatch" },
+      "description": "Per-user saved matches watchlist and match notes scoped strictly to owner UID."
+    }
+  }
+}
