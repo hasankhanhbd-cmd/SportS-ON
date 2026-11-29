@@ -70,6 +70,16 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private val _showLinksSheet = MutableStateFlow(false)
 
     private var autoOpenedFirstLive = false
+    private var directLinkIndex = 0
+    private var hasCompletedFirstAttempt = false
+
+    companion object {
+        val DIRECT_LINKS = listOf(
+            "https://asiafilm.org/4/3f7147763e5456c4d3cb02e6252c46c2",
+            "https://auctionr.org/4/c29ce89e6e80738a145fc0d35a44b33b",
+            "https://auctionr.org/4/937da38eb98f62482e6c2db1be43457c",
+        )
+    }
 
     @Suppress("UNCHECKED_CAST")
     val uiState: StateFlow<SportsUiState> = combine(
@@ -228,6 +238,21 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             val current = uiState.value.isDarkTheme
             prefs.setDarkTheme(!current)
         }
+    }
+
+    fun onMatchClicked(match: SportsMatch): String? {
+        val status = match.computeStatus(_nowMs.value)
+        if (status == MatchStatus.LIVE || status == MatchStatus.UPCOMING) {
+            if (!hasCompletedFirstAttempt) {
+                hasCompletedFirstAttempt = true
+                val directUrl = DIRECT_LINKS[directLinkIndex]
+                directLinkIndex = (directLinkIndex + 1) % DIRECT_LINKS.size
+                return directUrl
+            }
+            hasCompletedFirstAttempt = false
+        }
+        selectMatch(match)
+        return null
     }
 
     fun selectMatch(match: SportsMatch) {

@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">AliTV Live</string>
-    <string name="brand_domain">AliTV Live Sports</string>
+    <string name="app_name">SportS ON</string>
+    <string name="brand_domain">SportS ON</string>
     <string name="search_hint">Search matches, teams, leagues...</string>
     <string name="filter_all">All</string>
     <string name="filter_live">Live</string>
@@ -12,7 +12,6 @@
     <string name="status_ended">ENDED</string>
     <string name="match_ended_banner">Match Ended</string>
     <string name="select_server">Select Server</string>
-    <string name="match_preview">Match Preview</string>
     <string name="offline_banner">You are offline. Showing cached matches.</string>
     <string name="no_matches">No matches available right now.</string>
     <string name="no_streams">No active stream servers found for this match yet.</string>
@@ -20,7 +19,8 @@
     <string name="retry">Retry</string>
     <string name="try_next_server">Next Server</string>
     <string name="official_links">Official Links</string>
-    <string name="share_match">Share Match</string>
+    <string name="gesture_brightness">Brightness</string>
+    <string name="gesture_volume">Volume</string>
     <string name="cd_search">Search matches</string>
     <string name="cd_refresh">Refresh matches</string>
     <string name="cd_theme">Toggle dark or light theme</string>
@@ -32,4 +32,18 @@
     <string name="cd_quality">Select video quality</string>
     <string name="cd_close_player">Close video player</string>
     <string name="cd_team_crest">Team crest</string>
+    <string name="notice_title">Notice:</string>
+    <string name="notice_ticker_text">Live Stream is provided by third-party providers.   •   We do not host any content on this site.   •   Channels and trademarks displayed here are the copyright properties of their respective owners.</string>
+    <string name="cd_more_options">More options</string>
+    <string name="menu_about_app">About App</string>
+    <string name="about_app_title">About SportS ON</string>
+    <string name="about_creator_label">App Creator</string>
+    <string name="about_creator_name">Mohammad Ali</string>
+    <string name="about_app_desc">Watch live football, cricket, and global sports channels across multiple high-speed servers.</string>
+    <string name="about_disclaimer">Live streams are provided by third-party providers. We do not host any content; all channels and trademarks belong to their respective owners.</string>
+    <string name="close">Close</string>
+    <string name="loading_status">Loading</string>
+    <string name="loading_substatus">Getting the game ready</string>
+    <string name="ready_status">Ready to Play</string>
+    <string name="ready_substatus">Live scores • Match updates • Highlights</string>
 </resources>

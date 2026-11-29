@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,13 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +39,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,9 +67,11 @@ fun TopBroadcastBar(
     onRefresh: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenLinks: () -> Unit,
+    onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
+    var menuExpanded by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -80,12 +91,12 @@ fun TopBroadcastBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.alitv_header_logo),
+                    painter = painterResource(id = R.drawable.sportson_header_logo),
                     contentDescription = stringResource(R.string.app_name),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .height(24.dp)
-                        .widthIn(max = 120.dp)
+                        .height(28.dp)
+                        .widthIn(max = 140.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .testTag("top_bar_logo"),
                 )
@@ -133,16 +144,52 @@ fun TopBroadcastBar(
                         )
                     }
 
-                    if (hasAppLinks) {
+                    Box {
                         IconButton(
-                            onClick = onOpenLinks,
-                            modifier = Modifier.testTag("official_links_button"),
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.testTag("more_options_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Info,
-                                contentDescription = stringResource(R.string.cd_links),
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.cd_more_options),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
+                        }
+
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_about_app)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenAbout()
+                                },
+                                modifier = Modifier.testTag("menu_about_app"),
+                            )
+                            if (hasAppLinks) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.official_links)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenLinks()
+                                    },
+                                    modifier = Modifier.testTag("official_links_button"),
+                                )
+                            }
                         }
                     }
                 }

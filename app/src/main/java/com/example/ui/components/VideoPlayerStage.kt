@@ -1,6 +1,10 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.media.AudioManager
+import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -13,8 +17,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +40,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.BrightnessHigh
+import androidx.compose.material.icons.filled.BrightnessLow
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Fullscreen
@@ -44,7 +51,6 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.outlined.TvOff
 import androidx.compose.material3.Button
@@ -52,6 +58,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -61,14 +68,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +105,12 @@ import com.example.ui.theme.ServerPurpleAccent
 import com.example.ui.theme.ServerPurpleContainer
 import com.example.ui.theme.SpaceGroteskFontFamily
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+private enum class PlayerGestureType {
+    BRIGHTNESS,
+    VOLUME,
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -108,6 +126,7 @@ fun VideoPlayerSurface(
     isAspectZoom: Boolean,
     onTogglePlayPause: () -> Unit,
     onToggleMute: () -> Unit,
+    onSetMuted: (Boolean) -> Unit,
     onToggleAspectZoom: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onOpenQualityDialog: () -> Unit,
@@ -116,13 +135,31 @@ fun VideoPlayerSurface(
     onClosePlayer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val audioManager = remember(context) {
+        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
     val status = match.computeStatus(nowMs)
     var controlsVisible by remember { mutableStateOf(true) }
+    var activeGestureType by remember { mutableStateOf<PlayerGestureType?>(null) }
+    var gestureValue by remember { mutableFloatStateOf(0f) }
+    var isDraggingGesture by remember { mutableStateOf(false) }
+
+    val latestIsMuted by rememberUpdatedState(playbackState.isMuted)
+    val latestOnSetMuted by rememberUpdatedState(onSetMuted)
 
     LaunchedEffect(controlsVisible, playbackState.isPlaying, activeServer?.id) {
         if (controlsVisible && playbackState.isPlaying) {
             delay(3_500L)
             controlsVisible = false
+        }
+    }
+
+    LaunchedEffect(isDraggingGesture, activeGestureType, gestureValue) {
+        if (!isDraggingGesture && activeGestureType != null) {
+            delay(850L)
+            activeGestureType = null
         }
     }
 
@@ -138,12 +175,99 @@ fun VideoPlayerSurface(
     }
 
     Box(
-        modifier = stageModifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-        ) {
-            controlsVisible = !controlsVisible
-        },
+        modifier = stageModifier
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { controlsVisible = !controlsVisible },
+                )
+            }
+            .pointerInput(status) {
+                if (status == MatchStatus.ENDED) return@pointerInput
+
+                var dragMode: PlayerGestureType? = null
+                var dragProgress = 0f
+                var lastAppliedVolume = -1
+
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        isDraggingGesture = true
+                        val isLeftSide = offset.x < (size.width / 2f)
+                        if (isLeftSide) {
+                            dragMode = PlayerGestureType.BRIGHTNESS
+                            val windowBrightness = activity?.window?.attributes?.screenBrightness ?: -1f
+                            dragProgress = if (windowBrightness >= 0f) {
+                                windowBrightness.coerceIn(0f, 1f)
+                            } else {
+                                val sysBrightness = runCatching {
+                                    Settings.System.getInt(
+                                        context.contentResolver,
+                                        Settings.System.SCREEN_BRIGHTNESS,
+                                    )
+                                }.getOrDefault(128)
+                                (sysBrightness / 255f).coerceIn(0.05f, 1f)
+                            }
+                        } else {
+                            dragMode = PlayerGestureType.VOLUME
+                            val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                ?.coerceAtLeast(1) ?: 15
+                            val curVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
+                            if (latestIsMuted) {
+                                dragProgress = 0f
+                                lastAppliedVolume = -1
+                            } else {
+                                dragProgress = (curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
+                                lastAppliedVolume = curVol
+                            }
+                        }
+                        activeGestureType = dragMode
+                        gestureValue = dragProgress
+                    },
+                    onDragEnd = {
+                        dragMode = null
+                        isDraggingGesture = false
+                    },
+                    onDragCancel = {
+                        dragMode = null
+                        isDraggingGesture = false
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        val mode = dragMode ?: return@detectVerticalDragGestures
+                        val travelRange = (size.height.toFloat() * 0.78f).coerceAtLeast(220f)
+                        val delta = -dragAmount / travelRange
+                        dragProgress = (dragProgress + delta).coerceIn(0f, 1f)
+                        gestureValue = dragProgress
+                        activeGestureType = mode
+
+                        when (mode) {
+                            PlayerGestureType.BRIGHTNESS -> {
+                                activity?.window?.let { win ->
+                                    val lp = win.attributes
+                                    lp.screenBrightness = dragProgress.coerceIn(0.01f, 1f)
+                                    win.attributes = lp
+                                }
+                            }
+
+                            PlayerGestureType.VOLUME -> {
+                                val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                    ?.coerceAtLeast(1) ?: 15
+                                val targetVol = (dragProgress * maxVol).roundToInt().coerceIn(0, maxVol)
+                                if (targetVol > 0 && latestIsMuted) {
+                                    latestOnSetMuted(false)
+                                }
+                                if (targetVol != lastAppliedVolume) {
+                                    lastAppliedVolume = targetVol
+                                    audioManager?.setStreamVolume(
+                                        AudioManager.STREAM_MUSIC,
+                                        targetVol,
+                                        0,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -515,6 +639,94 @@ fun VideoPlayerSurface(
                 }
             }
         }
+
+        // Brightness / Volume Gesture HUD Indicator
+        AnimatedVisibility(
+            visible = activeGestureType != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            val currentType = activeGestureType
+            if (currentType != null) {
+                PlayerGestureHudPill(
+                    gestureType = currentType,
+                    value = gestureValue,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerGestureHudPill(
+    gestureType: PlayerGestureType,
+    value: Float,
+) {
+    val percent = (value * 100f).roundToInt().coerceIn(0, 100)
+    val isBrightness = gestureType == PlayerGestureType.BRIGHTNESS
+    val icon = when {
+        isBrightness && percent < 33 -> Icons.Filled.BrightnessLow
+        isBrightness && percent < 68 -> Icons.Filled.BrightnessMedium
+        isBrightness -> Icons.Filled.BrightnessHigh
+        percent == 0 -> Icons.AutoMirrored.Filled.VolumeOff
+        else -> Icons.AutoMirrored.Filled.VolumeUp
+    }
+    val label = stringResource(
+        if (isBrightness) R.string.gesture_brightness else R.string.gesture_volume
+    )
+    val accentColor = if (isBrightness) ChampionshipGold else LiveCrimson
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Black.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        modifier = Modifier
+            .width(196.dp)
+            .testTag("player_gesture_hud"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accentColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                    )
+                }
+                Text(
+                    text = "$percent%",
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = accentColor,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { value.coerceIn(0f, 1f) },
+                color = accentColor,
+                trackColor = Color.White.copy(alpha = 0.20f),
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp),
+            )
+        }
     }
 }
 
@@ -702,84 +914,3 @@ fun ServerSelectorSection(
     }
 }
 
-@Composable
-fun MatchPreviewPanel(
-    match: SportsMatch,
-    nowMs: Long,
-    onShareMatch: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val status = match.computeStatus(nowMs)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        tonalElevation = 2.dp,
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    TeamCrestAvatar(url = match.team1FlagUrl, teamName = match.team1Name, sizeDp = 34)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "${match.team1Name} vs ${match.team2Name}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    TeamCrestAvatar(url = match.team2FlagUrl, teamName = match.team2Name, sizeDp = 34)
-                }
-
-                IconButton(
-                    onClick = onShareMatch,
-                    modifier = Modifier.testTag("share_match_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = stringResource(R.string.share_match),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                StatusBadge(status = status)
-                if (match.league.isNotBlank()) {
-                    Text(
-                        text = match.league,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            if (status == MatchStatus.UPCOMING && match.kickoffMs > 0L) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "${TimeFormatters.formatKickoffDate(match.kickoffMs)} • ${TimeFormatters.formatKickoffTime(match.kickoffMs)} (${TimeFormatters.formatCountdown(match.kickoffMs, nowMs)})",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            }
-        }
-    }
-}

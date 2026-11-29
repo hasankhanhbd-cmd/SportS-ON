@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="launch_bg">#FF04111F</color>
+    <color name="launch_icon_bg">#FF000A3D</color>
 </resources>

@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -44,7 +46,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,10 +66,11 @@ import com.example.R
 import com.example.data.model.SportsMatch
 import com.example.ui.SportsUiState
 import com.example.ui.SportsViewModel
+import com.example.ui.components.AboutAppDialog
 import com.example.ui.components.AppLinksBottomSheet
 import com.example.ui.components.FilterChipsRow
 import com.example.ui.components.MatchListCard
-import com.example.ui.components.MatchPreviewPanel
+import com.example.ui.components.NoticeTickerBar
 import com.example.ui.components.QualitySelectionDialog
 import com.example.ui.components.ServerSelectorSection
 import com.example.ui.components.TopBroadcastBar
@@ -81,6 +88,7 @@ fun LiveSportsScreen(
     val activity = context as? Activity
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
 
     // Fullscreen orientation & immersive system bars management
     LaunchedEffect(uiState.isFullscreen) {
@@ -97,12 +105,26 @@ fun LiveSportsScreen(
         }
     }
 
+    LaunchedEffect(uiState.selectedMatch == null) {
+        if (uiState.selectedMatch == null) {
+            val window = activity?.window ?: return@LaunchedEffect
+            val lp = window.attributes
+            if (lp.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = lp
+            }
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             val window = activity?.window
             if (window != null) {
                 WindowCompat.getInsetsController(window, window.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
+                val lp = window.attributes
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = lp
             }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
@@ -117,18 +139,17 @@ fun LiveSportsScreen(
         }
     }
 
-    val shareCurrentMatch: (SportsMatch) -> Unit = { match ->
-        val shareText = buildString {
-            append("Watch ${match.title} Live")
-            if (match.league.isNotBlank()) append(" (${match.league})")
-            append(" on AliTV Live")
-        }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, shareText)
-        }
-        runCatching {
-            context.startActivity(Intent.createChooser(intent, "Share Match"))
+    val handleMatchTap: (SportsMatch, Boolean) -> Unit = { match, scrollToTop ->
+        val directUrl = viewModel.onMatchClicked(match)
+        if (directUrl != null) {
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(directUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+        } else if (scrollToTop) {
+            coroutineScope.launch { listState.animateScrollToItem(0) }
         }
     }
 
@@ -150,6 +171,7 @@ fun LiveSportsScreen(
                 isAspectZoom = uiState.isAspectZoom,
                 onTogglePlayPause = viewModel.playerController::togglePlayPause,
                 onToggleMute = viewModel.playerController::toggleMute,
+                onSetMuted = viewModel.playerController::setMuted,
                 onToggleAspectZoom = viewModel::toggleAspectZoom,
                 onToggleFullscreen = { viewModel.setFullscreen(false) },
                 onOpenQualityDialog = { viewModel.setShowQualityDialog(true) },
@@ -175,6 +197,7 @@ fun LiveSportsScreen(
                     onRefresh = viewModel::refreshMatches,
                     onToggleTheme = viewModel::toggleTheme,
                     onOpenLinks = { viewModel.setShowLinksSheet(true) },
+                    onOpenAbout = { showAboutDialog = true },
                 )
             },
         ) { innerPadding ->
@@ -198,6 +221,7 @@ fun LiveSportsScreen(
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState()),
                         ) {
+                            NoticeTickerBar()
                             VideoPlayerSurface(
                                 match = uiState.selectedMatch,
                                 nowMs = uiState.nowMs,
@@ -210,6 +234,7 @@ fun LiveSportsScreen(
                                 isAspectZoom = uiState.isAspectZoom,
                                 onTogglePlayPause = viewModel.playerController::togglePlayPause,
                                 onToggleMute = viewModel.playerController::toggleMute,
+                                onSetMuted = viewModel.playerController::setMuted,
                                 onToggleAspectZoom = viewModel::toggleAspectZoom,
                                 onToggleFullscreen = { viewModel.setFullscreen(true) },
                                 onOpenQualityDialog = { viewModel.setShowQualityDialog(true) },
@@ -223,11 +248,7 @@ fun LiveSportsScreen(
                                 isLoadingStreams = uiState.isLoadingStreams,
                                 onSelectServer = viewModel::selectServer,
                             )
-                            MatchPreviewPanel(
-                                match = uiState.selectedMatch,
-                                nowMs = uiState.nowMs,
-                                onShareMatch = { shareCurrentMatch(uiState.selectedMatch) },
-                            )
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
 
                         Column(
@@ -245,18 +266,20 @@ fun LiveSportsScreen(
                                 uiState = uiState,
                                 listState = listState,
                                 onRefresh = viewModel::refreshMatches,
-                                onSelectMatch = { match -> viewModel.selectMatch(match) },
+                                onSelectMatch = { match -> handleMatchTap(match, false) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 } else {
-                    // Compact / Medium Phone Layout: Sticky Player above Match List
+                    // Compact / Medium Phone Layout: Sticky Notice + Player above Match List
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.navigationBars),
                     ) {
+                        NoticeTickerBar()
+
                         AnimatedVisibility(
                             visible = uiState.selectedMatch != null,
                             enter = expandVertically(),
@@ -281,6 +304,7 @@ fun LiveSportsScreen(
                                         isAspectZoom = uiState.isAspectZoom,
                                         onTogglePlayPause = viewModel.playerController::togglePlayPause,
                                         onToggleMute = viewModel.playerController::toggleMute,
+                                        onSetMuted = viewModel.playerController::setMuted,
                                         onToggleAspectZoom = viewModel::toggleAspectZoom,
                                         onToggleFullscreen = { viewModel.setFullscreen(true) },
                                         onOpenQualityDialog = { viewModel.setShowQualityDialog(true) },
@@ -311,20 +335,7 @@ fun LiveSportsScreen(
                             uiState = uiState,
                             listState = listState,
                             onRefresh = viewModel::refreshMatches,
-                            onSelectMatch = { match ->
-                                viewModel.selectMatch(match)
-                                coroutineScope.launch { listState.animateScrollToItem(0) }
-                            },
-                            headerContent = {
-                                val selected = uiState.selectedMatch
-                                if (selected != null) {
-                                    MatchPreviewPanel(
-                                        match = selected,
-                                        nowMs = uiState.nowMs,
-                                        onShareMatch = { shareCurrentMatch(selected) },
-                                    )
-                                }
-                            },
+                            onSelectMatch = { match -> handleMatchTap(match, true) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -346,6 +357,12 @@ fun LiveSportsScreen(
         AppLinksBottomSheet(
             appLinks = uiState.appLinks,
             onDismiss = { viewModel.setShowLinksSheet(false) },
+        )
+    }
+
+    if (showAboutDialog) {
+        AboutAppDialog(
+            onDismiss = { showAboutDialog = false },
         )
     }
 }
@@ -388,7 +405,6 @@ private fun MatchesListContent(
     onRefresh: () -> Unit,
     onSelectMatch: (SportsMatch) -> Unit,
     modifier: Modifier = Modifier,
-    headerContent: (@Composable () -> Unit)? = null,
 ) {
     when {
         uiState.isLoading && uiState.matches.isEmpty() -> {
@@ -441,11 +457,6 @@ private fun MatchesListContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (headerContent != null) {
-                    item(key = "match_preview_header") {
-                        headerContent()
-                    }
-                }
                 items(
                     items = uiState.filteredMatches,
                     key = { it.airtableId.ifBlank { "${it.id}_${it.title}" } },

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "AliTV Live"
+rootProject.name = "SportS ON"
 
 include(":app")

@@ -213,9 +213,13 @@ class ExoPlayerController(context: Context) {
     }
 
     fun toggleMute() {
-        val newMuted = !_playbackState.value.isMuted
-        player.volume = if (newMuted) 0f else 1f
-        _playbackState.value = _playbackState.value.copy(isMuted = newMuted)
+        setMuted(!_playbackState.value.isMuted)
+    }
+
+    fun setMuted(muted: Boolean) {
+        if (_playbackState.value.isMuted == muted) return
+        player.volume = if (muted) 0f else 1f
+        _playbackState.value = _playbackState.value.copy(isMuted = muted)
     }
 
     fun selectQuality(option: VideoQualityOption) {
