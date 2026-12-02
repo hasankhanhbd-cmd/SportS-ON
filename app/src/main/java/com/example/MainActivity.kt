@@ -73,21 +73,18 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            LaunchedEffect(showLaunchOverlay, uiState.playerPlaybackState.isMuted) {
-                viewModel.playerController.player.volume =
-                    if (showLaunchOverlay || uiState.playerPlaybackState.isMuted) 0f else 1f
+            LaunchedEffect(showLaunchOverlay) {
+                viewModel.playerController.setLaunchOverlayActive(showLaunchOverlay)
             }
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_STOP -> {
-                            viewModel.playerController.player.pause()
+                            viewModel.playerController.onForegroundStateChanged(false)
                         }
                         Lifecycle.Event.ON_START -> {
-                            if (uiState.activeServer != null && uiState.selectedMatch != null) {
-                                viewModel.playerController.player.playWhenReady = true
-                            }
+                            viewModel.playerController.onForegroundStateChanged(true)
                         }
                         else -> Unit
                     }

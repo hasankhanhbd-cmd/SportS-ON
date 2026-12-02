@@ -3,6 +3,7 @@ package com.example.player
 import android.content.Context
 import android.util.Base64
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -60,6 +61,12 @@ class ExoPlayerController(context: Context) {
     private var currentServer: StreamServer? = null
     private var triedProxyFallback: Boolean = false
 
+    @Volatile
+    private var isLaunchOverlayActive: Boolean = true
+
+    @Volatile
+    private var isAppInForeground: Boolean = true
+
     private val _playbackState = MutableStateFlow(PlayerPlaybackState())
     val playbackState: StateFlow<PlayerPlaybackState> = _playbackState.asStateFlow()
 
@@ -87,10 +94,17 @@ class ExoPlayerController(context: Context) {
 
     private val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
 
+    private val mediaAudioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build()
+
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        .setAudioAttributes(mediaAudioAttributes, true)
         .build()
         .apply {
             playWhenReady = true
+            volume = 0f
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     _playbackState.value = _playbackState.value.copy(isPlaying = isPlaying)
@@ -103,6 +117,12 @@ class ExoPlayerController(context: Context) {
                         isBuffering = buffering,
                         errorMessage = if (ready) null else _playbackState.value.errorMessage,
                     )
+                    if (ready) {
+                        applyVolume()
+                        if (isAppInForeground && playWhenReady && !isPlaying) {
+                            play()
+                        }
+                    }
                 }
 
                 override fun onTracksChanged(tracks: Tracks) {
@@ -194,9 +214,42 @@ class ExoPlayerController(context: Context) {
             .build()
 
         val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
+        applyVolume()
         player.setMediaSource(mediaSource)
         player.prepare()
-        player.playWhenReady = true
+        if (isAppInForeground) {
+            player.playWhenReady = true
+            player.play()
+        } else {
+            player.playWhenReady = false
+        }
+    }
+
+    fun setLaunchOverlayActive(active: Boolean) {
+        isLaunchOverlayActive = active
+        applyVolume()
+        if (!active &&
+            isAppInForeground &&
+            currentServer != null &&
+            currentServer?.playerType != StreamPlayerType.IFRAME
+        ) {
+            player.playWhenReady = true
+            if (!player.isPlaying) {
+                player.play()
+            }
+        }
+    }
+
+    fun onForegroundStateChanged(inForeground: Boolean) {
+        isAppInForeground = inForeground
+        if (!inForeground) {
+            player.playWhenReady = false
+            player.pause()
+        } else if (currentServer != null && currentServer?.playerType != StreamPlayerType.IFRAME) {
+            applyVolume()
+            player.playWhenReady = true
+            player.play()
+        }
     }
 
     fun retryCurrentServer() {
@@ -206,8 +259,11 @@ class ExoPlayerController(context: Context) {
 
     fun togglePlayPause() {
         if (player.isPlaying) {
+            player.playWhenReady = false
             player.pause()
         } else {
+            applyVolume()
+            player.playWhenReady = true
             player.play()
         }
     }
@@ -217,9 +273,12 @@ class ExoPlayerController(context: Context) {
     }
 
     fun setMuted(muted: Boolean) {
-        if (_playbackState.value.isMuted == muted) return
-        player.volume = if (muted) 0f else 1f
         _playbackState.value = _playbackState.value.copy(isMuted = muted)
+        applyVolume()
+    }
+
+    private fun applyVolume() {
+        player.volume = if (isLaunchOverlayActive || _playbackState.value.isMuted) 0f else 1f
     }
 
     fun selectQuality(option: VideoQualityOption) {

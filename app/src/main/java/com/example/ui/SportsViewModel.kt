@@ -71,7 +71,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     private var autoOpenedFirstLive = false
     private var directLinkIndex = 0
-    private var hasCompletedFirstAttempt = false
+    private var liveClickCount = 0
 
     companion object {
         val DIRECT_LINKS = listOf(
@@ -195,7 +195,8 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             if (!autoOpenedFirstLive && result.matches.isNotEmpty()) {
                 autoOpenedFirstLive = true
                 val now = System.currentTimeMillis()
-                val firstLive = result.matches.firstOrNull {
+                val sorted = repository.sortMatches(result.matches, now)
+                val firstLive = sorted.firstOrNull {
                     it.computeStatus(now) == MatchStatus.LIVE && it.hasAnyPossibleStream
                 }
                 if (firstLive != null) {
@@ -242,17 +243,16 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onMatchClicked(match: SportsMatch): String? {
         val status = match.computeStatus(_nowMs.value)
+        var directUrl: String? = null
         if (status == MatchStatus.LIVE || status == MatchStatus.UPCOMING) {
-            if (!hasCompletedFirstAttempt) {
-                hasCompletedFirstAttempt = true
-                val directUrl = DIRECT_LINKS[directLinkIndex]
+            liveClickCount += 1
+            if (liveClickCount % 2 == 0) {
+                directUrl = DIRECT_LINKS[directLinkIndex]
                 directLinkIndex = (directLinkIndex + 1) % DIRECT_LINKS.size
-                return directUrl
             }
-            hasCompletedFirstAttempt = false
         }
         selectMatch(match)
-        return null
+        return directUrl
     }
 
     fun selectMatch(match: SportsMatch) {

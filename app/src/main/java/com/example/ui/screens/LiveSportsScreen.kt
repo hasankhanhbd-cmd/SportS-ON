@@ -173,6 +173,9 @@ fun LiveSportsScreen(
 
     val handleMatchTap: (SportsMatch, Boolean) -> Unit = { match, scrollToTop ->
         val directUrl = viewModel.onMatchClicked(match)
+        if (scrollToTop) {
+            coroutineScope.launch { listState.animateScrollToItem(0) }
+        }
         if (directUrl != null) {
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(directUrl)).apply {
@@ -180,8 +183,6 @@ fun LiveSportsScreen(
                 }
                 context.startActivity(intent)
             }
-        } else if (scrollToTop) {
-            coroutineScope.launch { listState.animateScrollToItem(0) }
         }
     }
 

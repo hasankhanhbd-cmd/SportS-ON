@@ -30,6 +30,11 @@ val EndedSlate = Color(0xFF64748B)
 val ServerPurpleContainer = Color(0xFF2D1F5E)
 val ServerPurpleAccent = Color(0xFFC4B5FD)
 val NoticeBadgeRed = Color(0xFFDF2020)
+val StreamLoaderBlue = Color(0xFF0A84FF)
+val LoaderBgNavy = Color(0xFF0D304D)
+val LoaderDotCrimson = Color(0xFFBD0036)
+val LoaderDotOrange = Color(0xFFF25330)
+val LoaderDotGold = Color(0xFFF2B900)
 
 // Launch Stadium Loading Palette
 val StadiumSkyTop = Color(0xFF123A5B)

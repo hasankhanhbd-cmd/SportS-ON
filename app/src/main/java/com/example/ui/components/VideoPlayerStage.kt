@@ -149,6 +149,23 @@ fun VideoPlayerSurface(
     val latestIsMuted by rememberUpdatedState(playbackState.isMuted)
     val latestOnSetMuted by rememberUpdatedState(onSetMuted)
 
+    val matchIdentity = match.airtableId.ifBlank { match.id }
+    var lastConnectedServerId by remember(matchIdentity) { mutableStateOf<String?>(null) }
+    var serverSwitchNonce by remember(matchIdentity) { mutableStateOf(0) }
+    LaunchedEffect(matchIdentity, activeServer?.id) {
+        val nextId = activeServer?.id
+        if (nextId != null) {
+            if (lastConnectedServerId != null && lastConnectedServerId != nextId) {
+                serverSwitchNonce += 1
+            }
+            lastConnectedServerId = nextId
+        }
+    }
+    val loaderResetKey = "${matchIdentity}_$serverSwitchNonce"
+    var isIframeLoading by remember(activeServer?.id, activeServer?.url) {
+        mutableStateOf(activeServer?.playerType == StreamPlayerType.IFRAME)
+    }
+
     LaunchedEffect(controlsVisible, playbackState.isPlaying, activeServer?.id) {
         if (controlsVisible && playbackState.isPlaying) {
             delay(3_500L)
@@ -298,6 +315,7 @@ fun VideoPlayerSurface(
             activeServer?.playerType == StreamPlayerType.IFRAME -> {
                 IframeWebPlayer(
                     url = activeServer.url,
+                    onLoadingChanged = { isIframeLoading = it },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -329,10 +347,8 @@ fun VideoPlayerSurface(
             }
 
             isLoadingStreams -> {
-                CircularProgressIndicator(
-                    color = LiveCrimson,
-                    strokeWidth = 3.dp,
-                )
+                // Handled by StreamLoadingOverlay below for seamless transition to playback
+                Box(modifier = Modifier.fillMaxSize())
             }
 
             else -> {
@@ -357,19 +373,21 @@ fun VideoPlayerSurface(
             }
         }
 
-        // Buffering Spinner for ExoPlayer
-        if (activeServer != null &&
-            activeServer.playerType != StreamPlayerType.IFRAME &&
-            playbackState.isBuffering &&
-            playbackState.errorMessage == null &&
-            status != MatchStatus.ENDED
-        ) {
-            CircularProgressIndicator(
-                color = LiveCrimson,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(42.dp),
-            )
-        }
+        // Animated Live Stream Connecting Overlay (stream fetch, ExoPlayer buffering, & Iframe loading)
+        val hasStreamError = status == MatchStatus.ENDED ||
+            (activeServer != null && activeServer.playerType != StreamPlayerType.IFRAME && playbackState.errorMessage != null)
+        val isStreamConnecting = !hasStreamError &&
+            (
+                (activeServer == null && isLoadingStreams) ||
+                    (activeServer?.playerType == StreamPlayerType.IFRAME && isIframeLoading) ||
+                    (activeServer != null && activeServer.playerType != StreamPlayerType.IFRAME && playbackState.isBuffering)
+                )
+        StreamLoadingOverlay(
+            isConnecting = isStreamConnecting,
+            hasError = hasStreamError,
+            resetKey = loaderResetKey,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         // Stream Error Overlay
         if (activeServer != null &&
@@ -734,10 +752,14 @@ private fun PlayerGestureHudPill(
 @Composable
 private fun IframeWebPlayer(
     url: String,
+    onLoadingChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isPageLoading by remember(url) { mutableStateOf(true) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(url) {
+        onLoadingChanged(true)
+    }
 
     DisposableEffect(url) {
         onDispose {
@@ -775,7 +797,7 @@ private fun IframeWebPlayer(
                         ): Boolean = false
 
                         override fun onPageFinished(view: WebView?, url: String?) {
-                            isPageLoading = false
+                            onLoadingChanged(false)
                         }
                     }
                     loadUrl(url)
@@ -784,19 +806,12 @@ private fun IframeWebPlayer(
             },
             update = { view ->
                 if (view.url != url) {
-                    isPageLoading = true
+                    onLoadingChanged(true)
                     view.loadUrl(url)
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
-
-        if (isPageLoading) {
-            CircularProgressIndicator(
-                color = LiveCrimson,
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
     }
 }
 

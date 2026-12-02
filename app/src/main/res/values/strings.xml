@@ -39,7 +39,7 @@
     <string name="about_app_title">About SportS ON</string>
     <string name="about_creator_label">App Creator</string>
     <string name="about_creator_name">Mohammad Ali</string>
-    <string name="about_app_desc">Watch live football, cricket, and global sports channels across multiple high-speed servers.</string>
+    <string name="about_app_desc">As soon as the app is opened, the first match begins playing automatically. Tapping on any match launches it immediately; the first and third taps trigger instant playback, while the second and fourth taps open a rotating direct link. Simultaneously, the selected match begins pre-loading, ensuring that if you navigate away and return, it resumes automatically from the exact point where it left off. Furthermore, once the app has fully loaded, live matches start playing automatically with sound—maintaining proper audio focus—and if the app is brought back to the foreground, the video continues playing from its previous state.</string>
     <string name="about_disclaimer">Live streams are provided by third-party providers. We do not host any content; all channels and trademarks belong to their respective owners.</string>
     <string name="close">Close</string>
     <string name="loading_status">Loading</string>
@@ -74,4 +74,6 @@
     <string name="match_note_hint">e.g., Expecting a 2-1 win</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
+    <string name="stream_loading_percent">Loading... %1$d%%</string>
+    <string name="stream_loading_completed">Loading completed</string>
 </resources>
